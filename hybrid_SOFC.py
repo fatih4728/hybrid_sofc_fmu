@@ -23,7 +23,7 @@ class Hybrid_SOFC:
         self.time = 0.
         self.T_vor = 60 + 273.15
         self.T_ruck = 60 + 273.15
-        
+        self.time_stamp_load_change = 0.
         
         
         # definitions
@@ -91,10 +91,20 @@ class Hybrid_SOFC:
         self.max_P_el = max(P_el_ramp_SOFC) + max(P_el_ramp_MGT)
         
     def set_P_el(self, P_el):
-        self.ramp = True
-        P_el_safe = max(0, P_el)
-        self.P_el_soll = min(P_el_safe, self.max_P_el)
-    
+        time_since_call = self.time - self.time_stamp_load_change 
+        if  time_since_call > 140.:
+            self.time_stamp_load_change = self.time
+            self.ramp = True
+            P_el_safe = max(120e3, P_el)
+            self.P_el_soll = min(P_el_safe, self.max_P_el)
+        else: 
+            print("Load change can only occur every 2 hours")
+            time_to_go = (120 - time_since_call) / 60
+            print(f"Try again in {time_to_go} h")
+            self.P_el_soll = self.P_el_soll
+            self.ramp = True
+
+            
     def init_heating(self, T_vor, mdot_H2O):
         self.T_vor = T_vor
         self.mdot_H2O = mdot_H2O
@@ -131,7 +141,7 @@ class Hybrid_SOFC:
         cp_air = 1097.09
         mdot_air = 0.35
         Q_ab_fuel = cp_NG * (self.temp - self.T_vor - 10) * self.fuel *0.
-        Q_ab_air = cp_air * (290+273 - self.T_vor - 15) * mdot_air
+        Q_ab_air = cp_air * (300+273 - self.T_vor - 15) * mdot_air * 0.8
         self.Q_ab = Q_ab_fuel + Q_ab_air
         
         self.T_ruck = self.Q_ab/cp_H2O/self.mdot_H2O + self.T_vor
@@ -191,7 +201,7 @@ if __name__=="__main__":
 
     t_sim_step = 20 * 3600
     t_sim_start = 20 * 3600
-    dt_min = 15 * 60
+    dt_min = 1 * 60
     
     # define the object. Only do once.
     Hybrid_SOFC = Hybrid_SOFC()
@@ -206,8 +216,12 @@ if __name__=="__main__":
     # Hybrid_SOFC.set_P_el(180e3)
     Hybrid_SOFC.set_P_el(300e3)
     res = Hybrid_SOFC.do_step(t_sim_step, dt_min)
-    Hybrid_SOFC.set_P_el(400e3)
+    Hybrid_SOFC.set_P_el(100e3)
     res = Hybrid_SOFC.do_step(t_sim_step, dt_min)
+    # Hybrid_SOFC.set_P_el(100e3)
+    # res = Hybrid_SOFC.do_step(120, dt_min)
+    # Hybrid_SOFC.set_P_el(300e3)
+    # res = Hybrid_SOFC.do_step(120, dt_min)
 
 
     time_arr = np.arange(0, Hybrid_SOFC.time, dt_min)
