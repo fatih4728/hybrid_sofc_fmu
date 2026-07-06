@@ -29,9 +29,11 @@ class Hybrid_SOFC:
         # definitions
         self.status = False
         self.warming_up = True
+        self.stopping = False
         self.T_min = 1073.15
         self.heat_rate  = 0.013                # K/s
         self.ramp_rate  = 129.69    # W/s  (1 kW/min)
+    
 
         # save results
         self.P_el_arr = []
@@ -123,6 +125,11 @@ class Hybrid_SOFC:
         if self.temp < self.T_min:
             self.warming_up = True
             self.status     = False
+            
+    def shutdown(self):
+        self.stopping = True
+        self.status = False
+        self.warming_up = False
 
     def calc_load_change(self, t, P_start, P_end, c=23.00, d=0.1549):
         exp_term = c*(t-d)
@@ -163,6 +170,7 @@ class Hybrid_SOFC:
                                                   P_end=self.P_el_soll)
                 self.fuel = self.calc_fuel_consumption(self.P_el)    
                 self.calc_Q_ab()
+                self.temp = 1100.
             
             if self.warming_up:
                 # self.temp += self.heat_rate
@@ -174,6 +182,11 @@ class Hybrid_SOFC:
                     self.status     = True
                     self.P_el_soll = self.P_el
                 
+            if self.stopping:
+                if self.P_el > 0.:
+                    self.P_el -= 7.67 * dt
+                if self.temp > 293.:
+                    self.temp -= 1/60 * dt
             
             if t_x % dt == 0:
                 self.fuel_consumption_arr.append(self.fuel)
@@ -183,14 +196,14 @@ class Hybrid_SOFC:
                 self.T_ruck_arr.append(self.T_ruck)
                 
 
-        res = {"P_el":self.P_el_arr,
+        self.results = {"P_el":self.P_el_arr,
                "mdot_H2":self.mdot_H2_arr,
                "Q_ab":self.Q_ab_arr,
                "T_SOFC":self.T_sofc_arr,
                "mdot_NG":self.fuel_consumption_arr,
                "T_ruck":self.T_ruck_arr
                }
-        return res
+        return self.results
         
 
 if __name__=="__main__":
@@ -211,19 +224,21 @@ if __name__=="__main__":
     Hybrid_SOFC.init_heating(60+273.15, 1.)
     
     # run the sim and increase the power
-    res = Hybrid_SOFC.do_step(t_sim_start, dt_min)
+    Hybrid_SOFC.do_step(t_sim_start, dt_min)
 
     # Hybrid_SOFC.set_P_el(180e3)
     Hybrid_SOFC.set_P_el(300e3)
-    res = Hybrid_SOFC.do_step(t_sim_step, dt_min)
-    Hybrid_SOFC.set_P_el(100e3)
-    res = Hybrid_SOFC.do_step(t_sim_step, dt_min)
+    Hybrid_SOFC.do_step(t_sim_step, dt_min)
+    # Hybrid_SOFC.set_P_el(100e3)
+    # Hybrid_SOFC.do_step(t_sim_step, dt_min)
+    Hybrid_SOFC.shutdown()
+    Hybrid_SOFC.do_step(t_sim_step, dt_min)
     # Hybrid_SOFC.set_P_el(100e3)
     # res = Hybrid_SOFC.do_step(120, dt_min)
     # Hybrid_SOFC.set_P_el(300e3)
     # res = Hybrid_SOFC.do_step(120, dt_min)
 
-
+    res = Hybrid_SOFC.results
     time_arr = np.arange(0, Hybrid_SOFC.time, dt_min)
     plt.plot(time_arr/3600, np.array(res["P_el"])*1e-3, '-s', label="P_el")
     plt.plot(time_arr/3600, np.array(res["Q_ab"])*1e-3, '-s', label="Q_ab")
@@ -248,11 +263,11 @@ if __name__=="__main__":
     # plt.ylabel("mdot / kg/s")
 
 # %% Temp
-    # plt.figure()
-    # plt.plot(time_arr/3600, res["T_SOFC"], '-s', label="NG")
-    # plt.legend()
-    # plt.xlabel("time / h")
-    # plt.ylabel("mdot / kg/s")
+    plt.figure()
+    plt.plot(time_arr/3600, np.array(res["T_SOFC"]) - 273.15, '-s')
+    plt.legend()
+    plt.xlabel("time / h")
+    plt.ylabel("Temp / °C")
 
    
 
